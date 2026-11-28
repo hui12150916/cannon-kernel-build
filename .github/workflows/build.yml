@@ -1,0 +1,52 @@
+name: Build cannon vanilla kernel
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: xiaomi-mt6853-devs/android_kernel_xiaomi_cannon
+          ref: lineage-20
+          path: kernel
+          fetch-depth: 1
+
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android 2>/dev/null || true
+          df -h /
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev \
+                                  zip unzip git curl device-tree-compiler gcc-aarch64-linux-gnu
+
+      - name: Toolchain (proton clang 13)
+        run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
+
+      - name: Build
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- cannon_defconfig
+          make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- Image
+          ls -lh out/arch/arm64/boot/Image
+
+      - name: Package (SKI installer, keep dtb)
+        run: |
+          git clone --depth=1 https://github.com/ELF-RC/cannon_kernel_installer installer
+          cp kernel/out/arch/arm64/boot/Image installer/kernel
+          ub=installer/META-INF/com/google/android/update-binary
+          if [ "$(head -c2 "$ub")" != "#!" ]; then sed -i '1i #!/sbin/sh' "$ub"; fi
+          cd installer && rm -rf .git && zip -r9 ../cannon_vanilla.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cannon-vanilla
+          path: cannon_vanilla.zip
