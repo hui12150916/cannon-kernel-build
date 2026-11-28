@@ -28,12 +28,25 @@ jobs:
       - name: Toolchain (proton clang 13)
         run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
 
+      - name: Integrate KernelSU-Next v1.0.8
+        run: |
+          git clone --depth=1 -b v1.0.8 https://github.com/KernelSU-Next/KernelSU-Next KernelSU
+          cp -r KernelSU/kernel kernel/drivers/kernelsu
+          echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel/drivers/Makefile
+          sed -i 's/^endmenu$/source "drivers\/kernelsu\/Kconfig"\nendmenu/' kernel/drivers/Kconfig
+          tail -3 kernel/drivers/Kconfig
+
       - name: Build
         run: |
           cd kernel
           export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- cannon_defconfig
+          ./scripts/config --file out/.config -e KSU -e KSU_KPROBES_HOOK -e KSU_LSM_SECURITY_HOOKS \
+               -e KPROBES -e KALLSYMS -e KALLSYMS_ALL -e OVERLAY_FS
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
+          grep -E "^CONFIG_(KSU|KPROBES|OVERLAY_FS|KALLSYMS)=" out/.config || true
           make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image
           ls -lh out/arch/arm64/boot/Image
