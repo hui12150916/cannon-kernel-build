@@ -1,0 +1,73 @@
+name: Build cannon kernel (LOS20 + KernelSU-Next)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: xiaomi-mt6853-devs/android_kernel_xiaomi_cannon
+          ref: lineage-20
+          path: kernel
+          fetch-depth: 1
+
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android 2>/dev/null || true
+          df -h /
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev \
+                                  zip unzip git curl device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Toolchain (proton clang 13)
+        run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
+
+      - name: Integrate KernelSU-Next v1.0.8
+        run: |
+          git clone --depth=1 -b v1.0.8 https://github.com/KernelSU-Next/KernelSU-Next KernelSU
+          cp -r KernelSU/kernel kernel/drivers/kernelsu
+          echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel/drivers/Makefile
+          sed -i 's/^endmenu$/source "drivers\/kernelsu\/Kconfig"\nendmenu/' kernel/drivers/Kconfig
+          tail -3 kernel/drivers/Kconfig
+
+      - name: Backport path_umount (non-GKI)
+        run: python3 repo/patches/add_path_umount.py
+
+      - name: Build
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- cannon_defconfig
+          ./scripts/config --file out/.config -e KSU -e KSU_KPROBES_HOOK -e KSU_LSM_SECURITY_HOOKS \
+               -e KPROBES -e KALLSYMS -e KALLSYMS_ALL -e OVERLAY_FS
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
+          grep -E "^CONFIG_(KSU|KPROBES|OVERLAY_FS|KALLSYMS)=" out/.config || true
+          make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image
+          ls -lh out/arch/arm64/boot/Image
+
+      - name: Package (SKI installer, keep dtb)
+        run: |
+          git clone --depth=1 https://github.com/ELF-RC/cannon_kernel_installer installer
+          cp kernel/out/arch/arm64/boot/Image installer/kernel
+          ub=installer/META-INF/com/google/android/update-binary
+          if [ "$(head -c2 "$ub")" != "#!" ]; then sed -i '1i #!/sbin/sh' "$ub"; fi
+          cd installer && rm -rf .git && zip -r9 ../cannon_ksu.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cannon-ksu
+          path: cannon_ksu.zip
