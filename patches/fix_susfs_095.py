@@ -12,7 +12,7 @@ open(p, "w").write(s)
 
 p = "kernel/selinux/selinux.c"
 s = open(p).read()
-if "susfs_ksu_sid" not in s:
+if "susfs_is_current_zygote_domain" not in s:
     block = open(os.path.join(BASE, "susfs_selinux_block.txt")).read()
     anchor = '#define DEVPTS_DOMAIN "u:object_r:devpts:s0"'
     if anchor not in s:
