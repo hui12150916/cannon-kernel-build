@@ -47,6 +47,9 @@ jobs:
           sed -i 's/^endmenu$/source "drivers\/kernelsu\/Kconfig"\nendmenu/' kernel/drivers/Kconfig
           tail -3 kernel/drivers/Kconfig
 
+      - name: Fix cred.h get_cred_rcu for 4.14
+        run: python3 repo/patches/fix_cred_rcu.py
+
       - name: Backport path_umount (non-GKI)
         run: python3 repo/patches/add_path_umount.py
 
