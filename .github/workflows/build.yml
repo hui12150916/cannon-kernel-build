@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev \
-                                  zip unzip git curl device-tree-compiler gcc-aarch64-linux-gnu
+                                  zip unzip git curl device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
       - name: Toolchain (proton clang 13)
         run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
@@ -33,9 +33,9 @@ jobs:
           cd kernel
           export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
-               CROSS_COMPILE=aarch64-linux-gnu- cannon_defconfig
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- cannon_defconfig
           make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
-               CROSS_COMPILE=aarch64-linux-gnu- Image
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image
           ls -lh out/arch/arm64/boot/Image
 
       - name: Package (SKI installer, keep dtb)
