@@ -57,6 +57,7 @@ jobs:
         run: |
           cd kernel
           export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
+          printf 'CONFIG_KSU=y\nCONFIG_KSU_SUSFS=y\nCONFIG_KSU_KPROBES_HOOK=y\nCONFIG_KPROBES=y\n' >> arch/arm64/configs/cannon_defconfig
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
                KSU_EXPECTED_SIZE=0x3e6 KSU_EXPECTED_HASH=79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7 \
@@ -65,7 +66,7 @@ jobs:
                -e KPROBES -e KALLSYMS -e KALLSYMS_ALL -e OVERLAY_FS
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
-          grep -E "^CONFIG_(KSU|KPROBES|OVERLAY_FS|KALLSYMS)=" out/.config || true
+          grep -E "KSU|SUSFS|KPROBES" out/.config | head -25 || true
           make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
                KSU_EXPECTED_SIZE=0x3e6 KSU_EXPECTED_HASH=79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7 \
