@@ -33,9 +33,14 @@ jobs:
       - name: Toolchain (proton clang 13)
         run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
 
-      - name: Integrate KernelSU-Next v1.0.8
+      - name: Integrate KernelSU-Next v1.0.8 + SUSFS
         run: |
           git clone --depth=1 -b v1.0.8 https://github.com/KernelSU-Next/KernelSU-Next KernelSU
+          git clone --depth=1 -b kernel-4.14 https://github.com/kutemeikito/susfs4ksu susfs
+          cp -r susfs/kernel_patches/fs/* kernel/fs/
+          cp -r susfs/kernel_patches/include/linux/* kernel/include/linux/
+          ( cd kernel && patch -p1 --fuzz=3 < ../susfs/kernel_patches/50_add_susfs_in_kernel-4.14.patch )
+          ( cd KernelSU && patch -p1 --fuzz=3 < ../susfs/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch )
           cp -r KernelSU/kernel kernel/drivers/kernelsu
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel/drivers/Makefile
           sed -i 's/^endmenu$/source "drivers\/kernelsu\/Kconfig"\nendmenu/' kernel/drivers/Kconfig
@@ -50,7 +55,7 @@ jobs:
           export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- cannon_defconfig
-          ./scripts/config --file out/.config -e KSU -e KSU_KPROBES_HOOK -e KSU_LSM_SECURITY_HOOKS \
+          ./scripts/config --file out/.config -e KSU -e KSU_KPROBES_HOOK -e KSU_LSM_SECURITY_HOOKS -e KSU_SUSFS \
                -e KPROBES -e KALLSYMS -e KALLSYMS_ALL -e OVERLAY_FS
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
