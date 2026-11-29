@@ -1,0 +1,75 @@
+name: Build cannon SUSFS2 kernel
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: top-android/android_kernel_xiaomi_cannon
+          ref: next-susfs-new
+          path: kernel
+          fetch-depth: 1
+
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android 2>/dev/null || true
+          df -h /
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev \
+                                  zip unzip git curl device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Toolchain (proton clang 13)
+        run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
+
+      - name: Use LOS20 defconfig + KSU options
+        run: |
+          curl -s -o kernel/arch/arm64/configs/cannon_defconfig \
+            https://raw.githubusercontent.com/xiaomi-mt6853-devs/android_kernel_xiaomi_cannon/lineage-20/arch/arm64/configs/cannon_defconfig
+          cat >> kernel/arch/arm64/configs/cannon_defconfig <<'CFG'
+          CONFIG_KSU=y
+          CONFIG_KSU_MANUAL_HOOK=y
+          CONFIG_KSU_SUSFS=y
+          CONFIG_KSU_SUSFS_SUS_PATH=y
+          CONFIG_KSU_SUSFS_SUS_MOUNT=y
+          CONFIG_KSU_SUSFS_SUS_KSTAT=y
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+          CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+          CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+          CONFIG_KSU_SUSFS_ENABLE_LOG=y
+          CONFIG_KALLSYMS_ALL=y
+          CONFIG_OVERLAY_FS=y
+          CFG
+          tail -15 kernel/arch/arm64/configs/cannon_defconfig
+
+      - name: Build
+        run: |
+          cd kernel
+          export PATH="$GITHUB_WORKSPACE/toolchain/bin:$PATH"
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- cannon_defconfig
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
+          grep -E "^CONFIG_(KSU|SUSFS)" out/.config | head -15
+          make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image
+          ls -lh out/arch/arm64/boot/Image
+
+      - name: Package (SKI installer, keep dtb)
+        run: |
+          git clone --depth=1 https://github.com/ELF-RC/cannon_kernel_installer installer
+          cp kernel/out/arch/arm64/boot/Image installer/kernel
+          ub=installer/META-INF/com/google/android/update-binary
+          if [ "$(head -c2 "$ub")" != "#!" ]; then sed -i '1i #!/sbin/sh' "$ub"; fi
+          cd installer && rm -rf .git && zip -r9 ../cannon_susfs2.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cannon-susfs2
+          path: cannon_susfs2.zip
