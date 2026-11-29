@@ -43,6 +43,8 @@ jobs:
           ( cd KernelSU && git apply --reject --whitespace=nowarn ../susfs/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch || true )
           ( cd KernelSU && python3 "$GITHUB_WORKSPACE/repo/patches/fix_susfs_095.py" )
           cp -r KernelSU/kernel kernel/drivers/kernelsu
+          sed -i 's/-DKSU_VERSION=16/-DKSU_VERSION=11975/' kernel/drivers/kernelsu/Makefile
+          grep -n 'DKSU_VERSION' kernel/drivers/kernelsu/Makefile | head -3
           echo 'obj-$(CONFIG_KSU) += kernelsu/' >> kernel/drivers/Makefile
           sed -i 's/^endmenu$/source "drivers\/kernelsu\/Kconfig"\nendmenu/' kernel/drivers/Kconfig
           tail -3 kernel/drivers/Kconfig
