@@ -25,8 +25,11 @@ jobs:
           sudo apt-get install -y bc bison build-essential flex libssl-dev libelf-dev \
                                   zip unzip git curl device-tree-compiler gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
-      - name: Toolchain (proton clang 13)
-        run: git clone --depth=1 https://github.com/kdrag0n/proton-clang toolchain
+      - name: Toolchain (clang-r596125, A17)
+        run: |
+          wget -q -O /tmp/clang.tgz 'https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/e7a1fa9e953f2d3ffba29f1436e9124977df813c/clang-r596125.tar.gz'
+          mkdir -p toolchain && tar -C toolchain -zxf /tmp/clang.tgz
+          ls toolchain/bin/clang
 
       - name: Use LOS20 defconfig + KSU options
         run: |
