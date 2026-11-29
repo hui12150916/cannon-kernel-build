@@ -62,7 +62,8 @@ jobs:
                CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- olddefconfig
           grep -E "^CONFIG_(KSU|SUSFS)" out/.config | head -15
           make O=out -j"$(nproc)" ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
-               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- Image
+               CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+               KCFLAGS="-Wno-default-const-init-var-unsafe" Image
           ls -lh out/arch/arm64/boot/Image
 
       - name: Package (SKI installer, keep dtb)
